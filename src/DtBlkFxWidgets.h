@@ -43,30 +43,9 @@ constexpr int baseHeight = rowsTop + 8 * rowHeight;
 // Each spectrogram: a line of frame, the picture, a line of frame and the octave ticks.
 constexpr int spectrogramHeight = splashHeight / 2;
 
-// The two sliders that pop up while a value is dragged: coarse below it, fine above it. The one
-// in use follows the mouse sideways; moving up or down changes over.
-class PopupSliders : public juce::Component {
-public:
-  PopupSliders();
-  void open(juce::Rectangle<int> cell, double value, juce::Point<float> press);
-  // Returns the new value for the mouse position.
-  double drag(juce::Point<float> position);
-  void close();
-  void paint(juce::Graphics&) override;
-
-private:
-  enum Slider { none = -1, coarse, fine };
-  const std::array<juce::Image, 2> bars, knobs;
-  std::array<juce::Rectangle<int>, 2> area;
-  juce::Point<float> pressed;
-  float lastX = 0.0f;
-  double current = 0.0;
-  double fineStart = 0.0; // the value at the left end of the fine slider
-  Slider active = none;
-};
-
-// A value of the original: drag down for the coarse slider or up for the fine one, right-click
-// for its list, double-click to type. Wheel (Ctrl: fine), keys and accessibility are Slider's.
+// A value of the original: drag up or right to raise it (Shift: fine), Ctrl/Cmd-click for the
+// default, right-click for its list, double-click to type. Wheel (Ctrl/Cmd: fine), keys and
+// accessibility are Slider's.
 class ValueCell : public juce::Slider {
 public:
   ValueCell();
@@ -82,11 +61,10 @@ public:
   // One complete change, as the host sees it.
   void choose(double value);
 
-  PopupSliders* popups = nullptr;
   std::function<std::vector<DtBlkFxText::Choice>()> choices;
   // Rounds a dragged value to the ones that exist.
   std::function<double(double)> snap;
-  // Frequency A and B: right-drag or Shift-drag moves both.
+  // Frequency A and B: right-drag moves both.
   ValueCell* partner = nullptr;
   int textHeight = rowHeight; // the text sits in this much of the bottom of the cell
 
@@ -96,6 +74,9 @@ private:
   juce::Label entry;
   std::unique_ptr<juce::Slider::ScopedDragNotification> gesture, partnerGesture;
   double startValue = 0.0, partnerStartValue = 0.0;
+  // The value being dragged, before snapping.
+  double dragged = 0.0;
+  juce::Point<float> lastDrag;
 };
 
 class TypeCell : public juce::ComboBox {

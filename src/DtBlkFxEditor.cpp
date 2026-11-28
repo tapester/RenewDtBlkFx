@@ -245,8 +245,6 @@ DtBlkFxAudioProcessorEditor::DtBlkFxAudioProcessorEditor(DtBlkFxAudioProcessor& 
         DtBlkFxLegacy::legacyValueToFftPlanIndex(static_cast<float>(value)))));
   };
   globalSliders[3].choices = [] { return DtBlkFxText::overlapChoices(); };
-  for (auto& slider : globalSliders)
-    slider.popups = &popups;
 
   globalSliders[0].textFromValueFunction = [](double value) {
     return juce::String(DtBlkFxText::formatMixBack(value));
@@ -300,7 +298,6 @@ DtBlkFxAudioProcessorEditor::DtBlkFxAudioProcessorEditor(DtBlkFxAudioProcessor& 
       slider.setBounds(columns[column], y, columns[column + 1] - columns[column], rowHeight);
       // The row picture shows the values, so it follows them.
       slider.onValueChange = [this] { canvas.repaint(); };
-      slider.popups = &popups;
       canvas.addAndMakeVisible(slider);
       effectSliderAttachments[slot][control] = std::make_unique<SliderAttachment>(
           processorRef.parameters,
@@ -337,10 +334,6 @@ DtBlkFxAudioProcessorEditor::DtBlkFxAudioProcessorEditor(DtBlkFxAudioProcessor& 
     };
     effectTypeAttachments[slot]->sendInitialUpdate();
   }
-
-  // Above everything else, shown only while dragging.
-  popups.setBounds(0, 0, baseWidth, baseHeight);
-  canvas.addChildComponent(popups);
 
   // Read before setting the limits, which already resizes. The shape is fixed.
   const int width = juce::jlimit(

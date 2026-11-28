@@ -164,11 +164,11 @@ interaction works; also test manually in a DAW.
   configurable output Delay is added on top and is not reported to the host. Loading a factory
   preset sets Latency to fit its Block Size (at least 4096), so large presets add more delay.
   Bypassed audio is delayed by the same amount, so it stays in time.
-- **Window:** Looks and works like the original, can be resized, and has a
-  slim extra bar for presets, Latency and Parameter Sync. On a value, drag
-  down for the coarse slider or up for the fine one, right-click for a list,
-  double-click to type; Ctrl/Cmd makes the mouse wheel fine. Right-drag or
-  Shift-drag a frequency to move A and B together. Hover a spectrogram to read
+- **Window:** Looks like the original, can be resized, and has a
+  slim extra bar for presets, Latency and Parameter Sync. Drag a value up
+  or right to raise it (Shift: fine), Ctrl/Cmd-click for the default,
+  right-click for a list, double-click to type; Ctrl/Cmd makes the mouse
+  wheel fine. Right-drag a frequency to move A and B together. Hover a spectrogram to read
   note and frequency; click it to show input, output, one channel, or pause.
 - **Block-size independent:** The engine waits for a full FFT frame, so its
   output does not depend on the host's block size. The legacy VST2 plug-in
