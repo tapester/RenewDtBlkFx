@@ -18,15 +18,10 @@
  */
 #include "DtBlkFxWidgets.h"
 
-#include "BinaryData.h"
-
 namespace DtBlkFxUi {
 namespace {
-constexpr int sliderWidth = 205; // pixels from 0 to 1 on the coarse slider
-constexpr int sliderHeight = 19;
-constexpr int sliderBorder = 2;         // around the active area in the pictures
-constexpr double fineMagnify = 15.0;    // the fine slider covers 1/15 of the range
-constexpr float changeDistance = 12.0f; // up or down, to change to the other slider
+constexpr double dragPixels = 205.0; // canvas pixels from 0 to 1, as the original's slider
+constexpr double fineFactor = 15.0;
 constexpr int spectrogramRows = spectrogramHeight - 3;
 constexpr int spectrogramLeft = (baseWidth - DtBlkFxSpectrum::columns) / 2;
 
@@ -43,11 +38,6 @@ juce::Colour spectrogramColour(float level)
   const auto index = juce::jlimit(0, 4, static_cast<int>(position));
   return stops[static_cast<size_t>(index)].interpolatedWith(stops[static_cast<size_t>(index + 1)],
                                                             position - static_cast<float>(index));
-}
-
-juce::Image picture(const char* data, int size)
-{
-  return juce::ImageCache::getFromMemory(data, size);
 }
 } // namespace
 
@@ -69,92 +59,6 @@ void drawOutlined(juce::Graphics& graphics,
                       (owner->isMouseOverOrDragging(true) || owner->hasKeyboardFocus(true));
   graphics.setColour(active ? juce::Colour(0xffff8080) : juce::Colours::white);
   draw(0, 0);
-}
-
-PopupSliders::PopupSliders()
-    : bars{picture(BinaryData::stereo_hslider_bg_coarse_png,
-                   BinaryData::stereo_hslider_bg_coarse_pngSize),
-           picture(BinaryData::stereo_hslider_bg_fine_png,
-                   BinaryData::stereo_hslider_bg_fine_pngSize)}
-    , knobs{picture(BinaryData::stereo_hslider_knob_coarse_png,
-                    BinaryData::stereo_hslider_knob_coarse_pngSize),
-            picture(BinaryData::stereo_hslider_knob_fine_png,
-                    BinaryData::stereo_hslider_knob_fine_pngSize)}
-{
-  setInterceptsMouseClicks(false, false);
-}
-
-void PopupSliders::open(juce::Rectangle<int> cell, double value, juce::Point<float> press)
-{
-  pressed = press;
-  lastX = press.x;
-  current = value;
-  fineStart = value - 0.5 / fineMagnify;
-  active = none;
-  // Under the mouse sideways, but kept inside the window.
-  const auto x = juce::jlimit(sliderBorder,
-                              getWidth() - sliderWidth - sliderBorder,
-                              juce::roundToInt(press.x) - sliderWidth / 2);
-  const auto limit = getHeight() - sliderHeight - sliderBorder;
-  area[coarse] = {x, juce::jmin(cell.getBottom() - sliderBorder, limit), sliderWidth, sliderHeight};
-  area[fine] = {x, juce::jmax(sliderBorder, cell.getY() - 21), sliderWidth, sliderHeight};
-}
-
-double PopupSliders::drag(juce::Point<float> position)
-{
-  const auto dy = position.y - pressed.y;
-  const auto before = active;
-  if (active == none)
-    active = dy < 0.0f ? fine : dy > 1.0f ? coarse : none;
-  else if (dy < -changeDistance)
-    active = fine;
-  else if (dy > changeDistance)
-    active = coarse;
-
-  if (active != none) {
-    const auto scale = active == fine ? sliderWidth * fineMagnify : sliderWidth;
-    current = juce::jlimit(0.0, 1.0, current + (position.x - lastX) / scale);
-    fineStart = juce::jlimit(current - 1.0 / fineMagnify, current, fineStart);
-    setVisible(true);
-    toFront(false);
-    repaint();
-  }
-  else if (before == none)
-    return current; // keep the sideways movement for the first slider
-  lastX = position.x;
-  return current;
-}
-
-void PopupSliders::close()
-{
-  active = none;
-  setVisible(false);
-}
-
-void PopupSliders::paint(juce::Graphics& graphics)
-{
-  for (int i = coarse; i <= fine; ++i) {
-    const auto index = static_cast<size_t>(i);
-    // Each picture holds the plain strip above the highlighted one.
-    const auto tile = active == i ? 1 : 0;
-    const auto height = bars[index].getHeight() / 2;
-    const auto box = area[index].expanded(sliderBorder);
-    graphics.setOpacity(1.0f);
-    graphics.drawImage(bars[index],
-                       box.getX(),
-                       box.getY(),
-                       box.getWidth(),
-                       height,
-                       0,
-                       tile * height,
-                       box.getWidth(),
-                       height);
-
-    const auto position = i == coarse ? current : (current - fineStart) * fineMagnify;
-    const auto width = knobs[index].getWidth();
-    const auto x = area[index].getX() + juce::roundToInt(position * sliderWidth) - width / 2;
-    graphics.drawImage(knobs[index], x, box.getY(), width, height, 0, tile * height, width, height);
-  }
 }
 
 ValueCell::ValueCell()
@@ -197,47 +101,53 @@ void ValueCell::choose(double value)
 // The mouse handling replaces Slider's.
 void ValueCell::mouseDown(const juce::MouseEvent& event)
 {
-  gesture.reset();
-  partnerGesture.reset();
+  release();
   if (!isEnabled())
     return;
 
-  if (partner != nullptr && partner->isEnabled() &&
-      (event.mods.isPopupMenu() || event.mods.isShiftDown())) {
-    startValue = getValue();
-    partnerStartValue = partner->getValue();
-    gesture = std::make_unique<juce::Slider::ScopedDragNotification>(*this);
-    partnerGesture = std::make_unique<juce::Slider::ScopedDragNotification>(*partner);
-    setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+  dragged = getValue();
+  lastDrag = event.position;
+  if (event.mods.isPopupMenu()) {
+    if (partner != nullptr && partner->isEnabled()) {
+      startValue = getValue();
+      partnerStartValue = partner->getValue();
+      gesture = std::make_unique<juce::Slider::ScopedDragNotification>(*this);
+      partnerGesture = std::make_unique<juce::Slider::ScopedDragNotification>(*partner);
+      setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+    }
+    else
+      showChoices();
   }
-  else if (event.mods.isPopupMenu())
-    showChoices();
-  else if (popups != nullptr)
-    popups->open(getBounds(), getValue(), event.position + getPosition().toFloat());
+  else if (event.mods.isCommandDown())
+    choose(getDoubleClickReturnValue()); // the default, set by the attachment
 }
 
 void ValueCell::mouseDrag(const juce::MouseEvent& event)
 {
-  if (!isEnabled() || popups == nullptr)
+  if (!isEnabled())
     return;
 
   if (partnerGesture != nullptr) {
     // The spectrogram's width covers the whole range.
-    const auto change =
-        event.getDistanceFromDragStartX() / static_cast<double>(DtBlkFxSpectrum::columns);
+    const auto change = event.getDistanceFromDragStartX() /
+                        static_cast<double>(DtBlkFxSpectrum::columns);
     setValue(startValue + change, juce::sendNotificationSync);
     partner->setValue(partnerStartValue + change, juce::sendNotificationSync);
     return;
   }
-  if (event.mods.isPopupMenu())
+  if (event.mods.isPopupMenu() || event.mods.isCommandDown())
     return;
 
-  const auto value = popups->drag(event.position + getPosition().toFloat());
-  if (!popups->isVisible())
+  // Step by step, so Shift can be pressed or released during the drag.
+  const auto moved = (event.position.x - lastDrag.x) - (event.position.y - lastDrag.y);
+  lastDrag = event.position;
+  if (juce::exactlyEqual(moved, 0.0f))
     return;
   if (gesture == nullptr)
     gesture = std::make_unique<juce::Slider::ScopedDragNotification>(*this);
-  setValue(snap != nullptr ? snap(value) : value, juce::sendNotificationSync);
+  const auto pixels = event.mods.isShiftDown() ? dragPixels * fineFactor : dragPixels;
+  dragged = juce::jlimit(0.0, 1.0, dragged + moved / pixels);
+  setValue(snap != nullptr ? snap(dragged) : dragged, juce::sendNotificationSync);
 }
 
 void ValueCell::mouseUp(const juce::MouseEvent&)
@@ -250,14 +160,13 @@ void ValueCell::release()
   gesture.reset();
   partnerGesture.reset();
   setMouseCursor(juce::MouseCursor::NormalCursor);
-  if (popups != nullptr)
-    popups->close();
 }
 
 // Not the base class: it resets to the default value, which would replace typing.
 void ValueCell::mouseDoubleClick(const juce::MouseEvent& event)
 {
-  if (!isEnabled() || event.mods.isPopupMenu() || event.mods.isShiftDown())
+  if (!isEnabled() || event.mods.isPopupMenu() || event.mods.isShiftDown() ||
+      event.mods.isCommandDown())
     return;
   entry.setText(getTextFromValue(getValue()), juce::dontSendNotification);
   entry.setVisible(true);
@@ -268,8 +177,8 @@ void ValueCell::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseW
 {
   auto scaled = wheel;
   if (event.mods.isCtrlDown() || event.mods.isCommandDown()) {
-    scaled.deltaX /= static_cast<float>(fineMagnify);
-    scaled.deltaY /= static_cast<float>(fineMagnify);
+    scaled.deltaX /= static_cast<float>(fineFactor);
+    scaled.deltaY /= static_cast<float>(fineFactor);
   }
   juce::Slider::mouseWheelMove(event, scaled);
 }

@@ -70,7 +70,6 @@ private:
   const juce::Image globalImage, splashImage, rowImage;
   // Input above, output below.
   std::array<DtBlkFxUi::Spectrogram, 2> spectrograms;
-  DtBlkFxUi::PopupSliders popups;
   // The column under the mouse on either spectrogram, or -1.
   int hoveredColumn = -1;
   juce::ComboBox presetDropdown;
