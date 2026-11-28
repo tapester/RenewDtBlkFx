@@ -105,6 +105,39 @@ bool isMaskEffect(int type)
   return type >= 20 && type <= 25;
 }
 
+// The splash picture with the version and the authors of LICENSE.md.
+juce::Image splashPicture()
+{
+  auto image = juce::ImageCache::getFromMemory(BinaryData::stereo_splash_png,
+                                               BinaryData::stereo_splash_pngSize)
+                   .createCopy();
+  juce::Graphics graphics(image);
+  // White with a black outline, as the original's lettering.
+  const auto line = [&](const juce::String& text, float size, int baseline) {
+    const juce::Font font(juce::FontOptions(size, juce::Font::bold));
+    juce::GlyphArrangement glyphs;
+    glyphs.addFittedText(font,
+                         text,
+                         6.0f,
+                         static_cast<float>(baseline) - font.getAscent(),
+                         baseWidth - 12.0f,
+                         font.getHeight(),
+                         juce::Justification::centred,
+                         1);
+    juce::Path path;
+    glyphs.createPath(path);
+    graphics.setColour(juce::Colours::black);
+    graphics.strokePath(path, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved));
+    graphics.setColour(juce::Colours::white);
+    graphics.fillPath(path);
+  };
+  line("RenewDtBlkFx v" DTBLKFX_VERSION, 32.0f, 46);
+  line(juce::CharPointer_UTF8("\xc2\xa9 2026 Robert Neumann, 2017-2021 Dan Smith"), 14.0f, 64);
+  line("2005-2006 Darrell Tam (original DtBlkFx)", 14.0f, 78);
+  line("FFT by fftw.org, VST technology by Steinberg, GPL v3", 12.0f, 90);
+  return image;
+}
+
 } // namespace
 
 DtBlkFxAudioProcessorEditor::DtBlkFxAudioProcessorEditor(DtBlkFxAudioProcessor& processor)
@@ -112,8 +145,7 @@ DtBlkFxAudioProcessorEditor::DtBlkFxAudioProcessorEditor(DtBlkFxAudioProcessor& 
     , processorRef(processor)
     , globalImage(juce::ImageCache::getFromMemory(BinaryData::stereo_global_ctrl_png,
                                                   BinaryData::stereo_global_ctrl_pngSize))
-    , splashImage(juce::ImageCache::getFromMemory(BinaryData::stereo_splash_png,
-                                                  BinaryData::stereo_splash_pngSize))
+    , splashImage(splashPicture())
     , rowImage(juce::ImageCache::getFromMemory(BinaryData::stereo_fx_bg_png,
                                                BinaryData::stereo_fx_bg_pngSize))
     , spectrograms{{{splashImage, 0, 0}, {splashImage, spectrogramHeight, 3}}}
