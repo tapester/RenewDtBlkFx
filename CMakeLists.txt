@@ -257,6 +257,9 @@ endif()
 # Plugin source files
 # ==============================================================================
 
+# Shown on the splash picture.
+target_compile_definitions(DtBlkFx PUBLIC DTBLKFX_VERSION="${PROJECT_VERSION}")
+
 target_sources(DtBlkFx PRIVATE
     src/DtBlkFxEditor.cpp
     src/DtBlkFxWidgets.cpp
@@ -324,6 +327,9 @@ if(BUILD_TESTING)
             src/DtBlkFxEditor.cpp
             src/DtBlkFxWidgets.cpp
         )
+
+        target_compile_definitions(${juce_test_name} PRIVATE
+            DTBLKFX_VERSION="${PROJECT_VERSION}")
 
         target_include_directories(${juce_test_name} PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
